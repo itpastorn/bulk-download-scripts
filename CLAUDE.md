@@ -15,6 +15,7 @@ Alla bör ha dessa  alternativ:
 --dry-run  (implicit verbose)
 --sleep -s (med lämplig default)
 --out -o (default = out as a subdirectory from where the script is run)
+--help -h (Förklara användning/flaggor)
 
 ### Target Environment for all scripts
 

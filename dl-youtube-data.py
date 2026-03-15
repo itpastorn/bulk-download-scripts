@@ -219,13 +219,30 @@ def parse_date_filter(value):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Download YouTube metadata and transcripts.")
-    parser.add_argument("url", help="YouTube channel or playlist URL")
-    parser.add_argument("--rebuild", action="store_true", help="Overwrite existing files")
-    parser.add_argument("--dry-run", action="store_true", help="List what would be downloaded without downloading.")
-    parser.add_argument("--require-transcripts", action="store_true", help="Skip videos that have no transcript.")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Download metadata, descriptions, and transcripts from a YouTube channel or playlist. "
+            "Saves each video as a Word document (.docx). Does not download video or audio files."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dl-youtube-data.py https://www.youtube.com/@SomeChannel/videos\n"
+            "  python dl-youtube-data.py <url> --date 2023\n"
+            "  python dl-youtube-data.py <url> --date 2020-2023 --require-transcripts\n"
+            "  python dl-youtube-data.py <url> --dry-run\n"
+            "  python dl-youtube-data.py <url> --rebuild\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("url", help="YouTube channel or playlist URL.")
+    parser.add_argument("--rebuild", action="store_true",
+                        help="Re-download and overwrite files that already exist.")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="List what would be downloaded without fetching or writing anything.")
+    parser.add_argument("--require-transcripts", action="store_true",
+                        help="Skip videos that have no transcript (manual or auto-generated).")
     parser.add_argument("--date", type=parse_date_filter, metavar="YYYY|YYYY-YYYY",
-                        help="Only process videos from a specific year or year range.")
+                        help="Only process videos from a specific year (YYYY) or year range (YYYY-YYYY).")
     return parser.parse_args()
 
 

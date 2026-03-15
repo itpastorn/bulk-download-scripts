@@ -184,14 +184,36 @@ def download_file(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Download all PDF files linked from a web page.")
-    parser.add_argument("--base-url", default=DEFAULT_PAGE_URL, help="Page URL that contains PDF links.")
-    parser.add_argument("-o", "--out", default=DEFAULT_DOWNLOAD_DIR, help="Output directory (default: out).")
-    parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout seconds.")
-    parser.add_argument("--retries", type=int, default=4, help="Retries per file.")
-    parser.add_argument("-s", "--sleep", type=float, default=0.25, help="Sleep seconds between successful downloads.")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Print detailed progress.")
-    parser.add_argument("--dry-run", action="store_true", help="List what would be downloaded without downloading.")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Fetch a web page, extract all PDF links, and download them. "
+            "Files are organised into per-year subdirectories. "
+            "A manifest.json with download results is written to the output directory."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dl-files-from-list-page.py\n"
+            "  python dl-files-from-list-page.py --base-url https://example.com/archive/\n"
+            "  python dl-files-from-list-page.py -o my-pdfs -s 0.5\n"
+            "  python dl-files-from-list-page.py --dry-run\n"
+            "  python dl-files-from-list-page.py -v\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--base-url", default=DEFAULT_PAGE_URL,
+                        help=f"URL of the page to scan for PDF links (default: {DEFAULT_PAGE_URL}).")
+    parser.add_argument("-o", "--out", default=DEFAULT_DOWNLOAD_DIR,
+                        help="Output directory for downloaded files (default: out).")
+    parser.add_argument("--timeout", type=int, default=60,
+                        help="HTTP request timeout in seconds (default: 60).")
+    parser.add_argument("--retries", type=int, default=4,
+                        help="Number of retry attempts per file on failure (default: 4).")
+    parser.add_argument("-s", "--sleep", type=float, default=0.25,
+                        help="Seconds to wait between successful downloads (default: 0.25).")
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="Print detailed progress, including URLs and byte counts.")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="List what would be downloaded without fetching or writing anything. Implies --verbose.")
     args = parser.parse_args(argv)
 
     verbose = args.verbose or args.dry_run
