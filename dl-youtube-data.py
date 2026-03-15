@@ -1,11 +1,11 @@
 """
-yt-fetch.py — YouTube Metadata & Transcript Downloader
+dl-youtube-data.py — YouTube Metadata & Transcript Downloader
 
 Downloads metadata, descriptions, and transcripts from a YouTube channel
 or playlist and saves each video as a formatted Word document (.docx).
 
 Usage:
-    python yt-fetch.py <URL> [--rebuild]
+    python dl-youtube-data.py <URL> [--rebuild]
 """
 
 import argparse

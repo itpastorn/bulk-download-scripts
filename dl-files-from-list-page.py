@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """
-
-Download all PDF issues linked from:
-https://csmpublishing.org/publications/new-wine-magazine/
+Download all PDF files linked from a web page.
 
 Usage examples (Git Bash):
-  python do.py
-  python download-files-from-list-page .py --out new_wine_pdfs --sleep 0.5
-  python download-files-from-list-page.py --dry-run
-  python download-files-from-list-page.py --base-url https://csmpublishing.org/publications/new-wine-magazine/
+  python dl-files-from-list-page.py
+  python dl-files-from-list-page.py -o my-pdfs -s 0.5
+  python dl-files-from-list-page.py --dry-run
+  python dl-files-from-list-page.py --base-url https://csmpublishing.org/publications/new-wine-magazine/
 """
 
 from __future__ import annotations
@@ -16,10 +14,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import sys
 import time
+import unicodedata
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Optional
@@ -30,7 +28,26 @@ from bs4 import BeautifulSoup
 from collections.abc import Sequence
 
 DEFAULT_PAGE_URL = "https://csmpublishing.org/publications/new-wine-magazine/"
-DEFAULT_DOWNLOAD_DIR = "new_wine_pdfs"
+DEFAULT_DOWNLOAD_DIR = "out"
+
+
+def normalize_filename(name: str) -> str:
+    """Normalize a filename stem according to project naming convention."""
+    # Transliterate non-ASCII to ASCII
+    name = unicodedata.normalize("NFKD", name)
+    name = name.encode("ascii", "ignore").decode("ascii")
+    # Lowercase
+    name = name.lower()
+    # Spaces and underscores to hyphens
+    name = re.sub(r"[ _]+", "-", name)
+    # Remove disallowed characters
+    name = re.sub(r"[^a-z0-9\-]", "", name)
+    # Collapse consecutive hyphens
+    name = re.sub(r"-{2,}", "-", name)
+    # Strip leading/trailing hyphens
+    name = name.strip("-")
+    return name
+
 
 @dataclass
 class DownloadRecord:
@@ -55,13 +72,10 @@ def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
 
 
 def guess_year_from_url(u: str) -> Optional[str]:
-    # Typical pattern observed on site:
-    # .../wp-content/NewWineArchives/Full_Issues/1986/NewWineMagazine_Issue_11_1986.pdf
     m = re.search(r"/Full_Issues/(\d{4})/", u)
     if m:
         return m.group(1)
-    # fallback: year in filename
-    m2 = re.search(r"(19\d{2}|20\d{2})", os.path.basename(urlparse(u).path))
+    m2 = re.search(r"(19\d{2}|20\d{2})", Path(urlparse(u).path).name)
     return m2.group(1) if m2 else None
 
 
@@ -84,30 +98,20 @@ def extract_pdf_links(html: str, base_url: str) -> list[str]:
         raw_href = a.get("href")
         if not raw_href:
             continue
-
-        # BeautifulSoup kan ge str eller en lista-lik struktur
         if isinstance(raw_href, str):
             href = raw_href.strip()
         elif isinstance(raw_href, Sequence) and not isinstance(raw_href, (bytes, bytearray)):
             href = " ".join(str(x) for x in raw_href).strip()
         else:
             href = str(raw_href).strip()
-
         if not href:
             continue
-
-        # Undvik skräplänkar
-        if href.startswith(("mailto:", "javascript:")):
+        if href.startswith(("mailto:", "javascript:", "#")):
             continue
-        if href.startswith("#"):
-            continue
- 
         absolute = urljoin(base_url, href)
         if absolute.lower().endswith(".pdf"):
             links.add(absolute)
 
-    # Extra safety: sometimes PDFs appear in data attributes or weird markup; scan raw HTML too.
-    # This finds any http(s) URL ending with .pdf.
     for m in re.findall(r"https?://[^\s\"'>]+\.pdf", html, flags=re.IGNORECASE):
         links.add(m)
 
@@ -127,6 +131,7 @@ def download_file(
     timeout: int,
     retries: int,
     sleep: float,
+    verbose: bool = False,
     verify_pdf_header: bool = True,
 ) -> DownloadRecord:
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,16 +141,12 @@ def download_file(
 
     last_err: Optional[str] = None
     for attempt in range(1, retries + 1):
+        if verbose and attempt > 1:
+            print(f"  Retry {attempt}/{retries}...")
         try:
             with session.get(url, stream=True, timeout=timeout) as r:
                 http_status = r.status_code
                 r.raise_for_status()
-
-                # If server provides content-type, check it (best-effort)
-                ctype = (r.headers.get("Content-Type") or "").lower()
-                if "pdf" not in ctype and not url.lower().endswith(".pdf"):
-                    # Not necessarily fatal; keep going, but flag in case the response is HTML.
-                    pass
 
                 tmp_path = out_path.with_suffix(out_path.suffix + ".part")
                 bytes_written = 0
@@ -156,7 +157,6 @@ def download_file(
                             f.write(chunk)
                             bytes_written += len(chunk)
 
-                # Basic validation
                 if verify_pdf_header:
                     with tmp_path.open("rb") as f:
                         if f.read(5) != b"%PDF-":
@@ -178,24 +178,27 @@ def download_file(
                 )
         except Exception as e:
             last_err = f"{type(e).__name__}: {e}"
-            # backoff
             time.sleep(min(2.0 * attempt, 8.0))
 
     return DownloadRecord(url=url, out_path=str(out_path), status="failed", error=last_err)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Bulk-download New Wine Magazine PDFs.")
+    parser = argparse.ArgumentParser(description="Download all PDF files linked from a web page.")
     parser.add_argument("--base-url", default=DEFAULT_PAGE_URL, help="Page URL that contains PDF links.")
-    parser.add_argument("--out", default="new_wine_pdfs", help="Output directory.")
+    parser.add_argument("-o", "--out", default=DEFAULT_DOWNLOAD_DIR, help="Output directory (default: out).")
     parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout seconds.")
     parser.add_argument("--retries", type=int, default=4, help="Retries per file.")
-    parser.add_argument("--sleep", type=float, default=0.25, help="Sleep seconds between successful downloads.")
-    parser.add_argument("--dry-run", action="store_true", help="Only list what would be downloaded.")
+    parser.add_argument("-s", "--sleep", type=float, default=0.25, help="Sleep seconds between successful downloads.")
+    parser.add_argument("-v", "--verbose", action="store_true", help="Print detailed progress.")
+    parser.add_argument("--dry-run", action="store_true", help="List what would be downloaded without downloading.")
     args = parser.parse_args(argv)
 
+    verbose = args.verbose or args.dry_run
+
     out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if not args.dry_run:
+        out_dir.mkdir(parents=True, exist_ok=True)
 
     session = requests.Session()
     session.headers.update(
@@ -205,24 +208,33 @@ def main(argv: Optional[list[str]] = None) -> int:
         }
     )
 
-    print(f"Fetching index page: {args.base_url}")
+    if verbose:
+        print(f"Fetching index page: {args.base_url}")
     html = fetch_page(session, args.base_url, timeout=args.timeout)
     pdf_links = extract_pdf_links(html, base_url=args.base_url)
 
     print(f"Found {len(pdf_links)} PDF links.")
+
     if args.dry_run:
-        for u in pdf_links:
-            print(u)
+        for url in pdf_links:
+            stem = normalize_filename(Path(urlparse(url).path).stem)
+            year = guess_year_from_url(url) or "unknown-year"
+            out_path = out_dir / year / f"{stem}.pdf"
+            print(f"  {url}")
+            print(f"    -> {out_path}")
         return 0
 
     manifest: list[DownloadRecord] = []
 
     for i, url in enumerate(pdf_links, start=1):
-        fname = os.path.basename(urlparse(url).path)
-        year = guess_year_from_url(url) or "unknown_year"
-        out_path = out_dir / year / fname
+        stem = normalize_filename(Path(urlparse(url).path).stem)
+        year = guess_year_from_url(url) or "unknown-year"
+        out_path = out_dir / year / f"{stem}.pdf"
 
-        print(f"[{i}/{len(pdf_links)}] {url} -> {out_path}")
+        print(f"[{i}/{len(pdf_links)}] {out_path}")
+        if verbose:
+            print(f"  {url}")
+
         rec = download_file(
             session=session,
             url=url,
@@ -230,6 +242,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             timeout=args.timeout,
             retries=args.retries,
             sleep=args.sleep,
+            verbose=verbose,
         )
         manifest.append(rec)
 
@@ -237,17 +250,19 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"  FAILED: {rec.error}", file=sys.stderr)
         elif rec.status == "skipped_exists":
             print("  SKIPPED (already exists)")
+        elif verbose:
+            print(f"  OK ({rec.bytes} bytes, sha256={rec.sha256[:12] if rec.sha256 else 'n/a'}...)")
 
     manifest_path = out_dir / "manifest.json"
     with manifest_path.open("w", encoding="utf-8") as f:
         json.dump([asdict(r) for r in manifest], f, ensure_ascii=False, indent=2)
 
-    # Summary
     downloaded = sum(1 for r in manifest if r.status == "downloaded")
     skipped = sum(1 for r in manifest if r.status == "skipped_exists")
     failed = sum(1 for r in manifest if r.status == "failed")
     print(f"Done. downloaded={downloaded}, skipped={skipped}, failed={failed}")
-    print(f"Manifest: {manifest_path}")
+    if verbose:
+        print(f"Manifest: {manifest_path}")
 
     return 0 if failed == 0 else 2
 

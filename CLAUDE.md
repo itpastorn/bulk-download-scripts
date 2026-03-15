@@ -6,12 +6,26 @@ En serie skript som laddar ner webbsidor, PDF:er, transkriberingar, ljudklipp fr
 
 ## Instruktioner för AI-assistenten
 
-### Target Environment
+### Gemensamt för alla skript
+
+Alla skript ska ha gemensamma argument  om de betyder samma sak.
+
+Alla bör ha dessa  alternativ:
+--verbose -v
+--dry-run  (implicit verbose)
+--sleep -s (med lämplig default)
+--out -o (default = out as a subdirectory from where the script is run)
+
+### Target Environment for all scripts
 
 - **Primary:** Windows, run via Git Bash
 - **Secondary (future):** Linux (WSL or native) — code must be cross-platform
 - Python 3.10+
 - Dependencies managed via `requirements.txt`
+
+Sensiitive data in shared .env
+Configuration and in shared config.yaml (with sections if needed)
+Same defaults when they are doing the same job - changed by user when needed = do not change back
 
 ---
 
