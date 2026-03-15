@@ -33,10 +33,22 @@ Laddar ner metadata och transkript (ej videofiler) från en YouTube-kanal eller 
 
 ```bash
 # En kanal eller spellista
-python dl-youtube-data.py <youtube-url-eller-id>
+python dl-youtube-data.py <url>
 
 # Bygg om redan nedladdade filer
-python dl-youtube-data.py <youtube-url-eller-id> --rebuild
+python dl-youtube-data.py <url> --rebuild
+
+# Visa vad som skulle laddas ner utan att ladda ner
+python dl-youtube-data.py <url> --dry-run
+
+# Hoppa över videos utan transkript
+python dl-youtube-data.py <url> --require-transcripts
+
+# Bara ett specifikt år
+python dl-youtube-data.py <url> --date 2023
+
+# Ett intervall av år (från och med, till och med)
+python dl-youtube-data.py <url> --date 2020-2023
 ```
 
 Utdatafilerna namnges `kanal-ÅÅÅÅ-MM-DD-titel.docx` och sparas i `output/`.

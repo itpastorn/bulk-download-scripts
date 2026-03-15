@@ -203,23 +203,66 @@ def create_docx(video, transcript, output_path):
 # Main
 # ---------------------------------------------------------------------------
 
+def parse_date_filter(value):
+    """Parse --date argument. Returns (year_from, year_to) as ints, or raises ArgumentTypeError."""
+    single = re.fullmatch(r"(\d{4})", value)
+    if single:
+        y = int(single.group(1))
+        return (y, y)
+    span = re.fullmatch(r"(\d{4})-(\d{4})", value)
+    if span:
+        y1, y2 = int(span.group(1)), int(span.group(2))
+        if y1 > y2:
+            raise argparse.ArgumentTypeError(f"Invalid date range: {value} (start year must be <= end year)")
+        return (y1, y2)
+    raise argparse.ArgumentTypeError(f"Invalid date format: '{value}'. Use YYYY or YYYY-YYYY.")
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Download YouTube metadata and transcripts.")
     parser.add_argument("url", help="YouTube channel or playlist URL")
     parser.add_argument("--rebuild", action="store_true", help="Overwrite existing files")
+    parser.add_argument("--dry-run", action="store_true", help="List what would be downloaded without downloading.")
+    parser.add_argument("--require-transcripts", action="store_true", help="Skip videos that have no transcript.")
+    parser.add_argument("--date", type=parse_date_filter, metavar="YYYY|YYYY-YYYY",
+                        help="Only process videos from a specific year or year range.")
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+
+    videos = fetch_video_list(args.url)
+
+    if args.date:
+        year_from, year_to = args.date
+        videos = [v for v in videos if year_from <= int(v["upload_date"][:4]) <= year_to]
+
+    if args.dry_run:
+        would_download = 0
+        would_skip = 0
+        for video in videos:
+            filename = build_filename(video["channel"], video["upload_date"], video["title"])
+            output_path = os.path.join(OUTPUT_DIR, filename)
+            has_transcript = bool(video.get("subtitles") or video.get("automatic_captions"))
+            if args.require_transcripts and not has_transcript:
+                print(f"  SKIP    {filename} (no transcript)")
+                would_skip += 1
+            elif os.path.exists(output_path) and not args.rebuild:
+                print(f"  SKIP    {filename} (already exists)")
+                would_skip += 1
+            else:
+                print(f"  FETCH   {filename}")
+                would_download += 1
+        print(f"\nDry run: {would_download} would download, {would_skip} would skip.")
+        return
+
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     downloaded = 0
     skipped = 0
     warnings = 0
     errors = 0
-
-    videos = fetch_video_list(args.url)
 
     for video in videos:
         try:
@@ -238,6 +281,10 @@ def main():
             transcript = fetch_transcript(video)
 
             if transcript is None:
+                if args.require_transcripts:
+                    print(f"Skipping: {filename} (no transcript)")
+                    skipped += 1
+                    continue
                 print(f"WARNING: No transcript found for: {video['title']} ({video['webpage_url']})")
                 warnings += 1
 
