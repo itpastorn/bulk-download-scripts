@@ -5,10 +5,10 @@ Download all PDF issues linked from:
 https://csmpublishing.org/publications/new-wine-magazine/
 
 Usage examples (Git Bash):
-  python bulk-downloader.py
-  python bulk-downloader.py --out new_wine_pdfs --sleep 0.5
-  python bulk-downloader.py --dry-run
-  python bulk-downloader.py --base-url https://csmpublishing.org/publications/new-wine-magazine/
+  python do.py
+  python download-files-from-list-page .py --out new_wine_pdfs --sleep 0.5
+  python download-files-from-list-page.py --dry-run
+  python download-files-from-list-page.py --base-url https://csmpublishing.org/publications/new-wine-magazine/
 """
 
 from __future__ import annotations
@@ -200,7 +200,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     session = requests.Session()
     session.headers.update(
         {
-            "User-Agent": "bulk-downloader (research; contact: none) python-requests",
+            "User-Agent": "download-files-from-list-page (research; contact: none) python-requests",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         }
     )
