@@ -56,8 +56,9 @@ def build_filename(channel_name, upload_date, video_title):
 # Metadata & transcript fetching
 # ---------------------------------------------------------------------------
 
-def fetch_video_list(url):
+def fetch_video_list(url, limit=None):
     """Return a list of video metadata dicts from a channel or playlist URL."""
+    print(f"Fetching video list from: {url}")
     ydl_opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -70,7 +71,26 @@ def fetch_video_list(url):
     if info is None:
         return []
 
-    videos = info["entries"] if "entries" in info else [info]
+    entries = info.get("entries") if info else None
+    if entries is None:
+        videos = [info]
+    else:
+        # Channel URLs return a two-level structure: entries = [playlist, playlist, ...]
+        # each with their own entries = [video, video, ...]. Flatten one level if needed.
+        first = next((e for e in entries if e is not None), None)
+        if first and first.get("entries") is not None:
+            videos = []
+            for playlist in entries:
+                if playlist and playlist.get("entries"):
+                    videos.extend(e for e in playlist["entries"] if e is not None)
+        else:
+            videos = [e for e in entries if e is not None]
+
+    if limit:
+        videos = videos[:limit]
+        print(f"Limiting to first {limit} videos.")
+
+    print(f"Found {len(videos)} videos. Processing metadata...")
 
     # Normalize upload_date from YYYYMMDD → YYYY-MM-DD
     for v in videos:
@@ -243,19 +263,24 @@ def parse_args():
                         help="Skip videos that have no transcript (manual or auto-generated).")
     parser.add_argument("--date", type=parse_date_filter, metavar="YYYY|YYYY-YYYY",
                         help="Only process videos from a specific year (YYYY) or year range (YYYY-YYYY).")
+    parser.add_argument("--limit", type=int, metavar="N",
+                        help="Only fetch the first N videos from the channel or playlist.")
     return parser.parse_args()
 
 
 def main():
+    print("YouTube Metadata & Transcript Downloader started\n")
     args = parse_args()
 
-    videos = fetch_video_list(args.url)
+    videos = fetch_video_list(args.url, limit=args.limit)
 
     if args.date:
+        print(f"Filtering videos by date: {args.date[0]} to {args.date[1]}\n")
         year_from, year_to = args.date
         videos = [v for v in videos if year_from <= int(v["upload_date"][:4]) <= year_to]
 
     if args.dry_run:
+        print(f"Dry run: {len(videos)} videos found. Checking which would be downloaded or skipped...\n")
         would_download = 0
         would_skip = 0
         for video in videos:
