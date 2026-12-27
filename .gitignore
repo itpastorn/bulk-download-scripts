@@ -1,6 +1,10 @@
 # Projektspecifikt
 notes.txt
 
+# Nedladdat material (skriptens utdata)
+out/
+output/
+
 # Python
 .venv/
 __pycache__/
