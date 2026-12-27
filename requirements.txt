@@ -2,3 +2,5 @@ yt-dlp
 python-docx
 requests
 beautifulsoup4
+feedparser
+html2text

@@ -4,6 +4,8 @@
 
 En serie skript som laddar ner webbsidor, PDF:er, transkriberingar, ljudklipp från olika källor: Vanlig webb, YouTube, RSS (text och podd) och olika speciallösningar. Dessa ska bli underlag för forskning.
 
+Trellokort: https://trello.com/c/ZfgrZUwE/8-bulk-download-scripts
+
 ## Instruktioner för AI-assistenten
 
 ### Gemensamt för alla skript
@@ -195,11 +197,12 @@ AI processing.
 - `feedparser` — RSS/Atom feed parsing
 - `requests` — HTTP page fetching
 - `beautifulsoup4` — HTML parsing and CSS-selector-based content extraction
+- `html2text` — converts HTML to clean Markdown
 
 Install with:
 
 ```bash
-pip install feedparser requests beautifulsoup4
+pip install feedparser requests beautifulsoup4 html2text
 ```
 
 ---
@@ -229,7 +232,7 @@ python dl-rss-posts.py <URL> [options]
 
 ### Output Directory Structure
 
-```
+```text
 out/
   <feed-slug>/
     posts/
@@ -273,7 +276,8 @@ Each `.md` file contains the following, in this order:
 Full post content as plain text / Markdown
 ```
 
-Preserve paragraph breaks from the source. Do not include HTML tags in the output.
+Use `html2text` to convert HTML to Markdown. Preserve paragraph breaks from the source.
+Do not include HTML tags in the output.
 
 ---
 
@@ -300,14 +304,22 @@ Hämtad: YYYY-MM-DD
 ```
 
 Regenerate `merged.md` on every run (even without `--rebuild`), reflecting the
-current state of the `posts/` directory.
+current state of the `posts/` directory (all files, not only those downloaded in
+the current run).
+
+**Sorting:** chronological order, oldest first. Posts with `unknown-date` prefix are
+placed **first** in the merged document. For each such post, also print a warning:
+
+```text
+WARNING: Post has no date and will be placed first in merged.md: <filename>
+```
 
 ---
 
 ### Content Extraction
 
 When the feed entry does not contain full text (i.e. the `content` field is absent
-or its length is less than 200 characters), the script fetches the linked page and
+or its length is less than 1000 characters), the script fetches the linked page and
 extracts the main content.
 
 **With `--selector`:** use the provided CSS selector via BeautifulSoup's
@@ -326,11 +338,13 @@ first one that returns a non-empty element:
 7. `.content`
 8. `#content`
 
-If none match, fall back to `body` and print a warning:
+If none match, print an error and skip the post — do not fall back to `body`:
 
 ```
-WARNING: Could not identify main content for: <URL> — using full body
+ERROR: Could not identify main content for: <URL> — use --selector to specify a CSS selector
 ```
+
+The post is counted as an error in the summary. Use `--selector` to resolve manually.
 
 ---
 
